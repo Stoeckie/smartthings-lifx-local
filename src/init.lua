@@ -13,7 +13,7 @@ local cosock = require "cosock"
 local lifx = require "lifx"
 local emitq = require "emitq"  -- only changed values go to the hub (see emitq.lua)
 
-local BUILD = "2026-11-17c"
+local BUILD = "2026-11-28a"
 local CONN_GRACE = 300
 local function conn_grace(dev)
   -- setting "Offline after (minutes)": a router or network update at night takes a few minutes
@@ -349,6 +349,20 @@ local function discovery(driver, _, should_continue)
   log.info(string.format("[lifx] discovery done, %d bulb(s) answered", n))
 end
 
+-- A refresh also looks for new bulbs (at most once in 5 minutes). That is what "Scan nearby" in the app does, so a
+-- routine or the API can start it too (send refresh to any device of this driver).
+local last_scan = 0
+local function refresh_and_scan(driver, dev, cmd)
+  handle_refresh(driver, dev, cmd)
+  if os.time() - last_scan < 300 then return end
+  last_scan = os.time()
+  cosock.spawn(function()
+    log.info("[lifx] refresh: looking for new bulbs")
+    local ok, err = pcall(discovery, driver, {}, function() return true end)
+    if not ok then log.warn("[lifx] scan after refresh failed: " .. tostring(err)) end
+  end, "scan-after-refresh")
+end
+
 local driver = Driver("stoeckie-lifx-local", {
   discovery = discovery,
   lifecycle_handlers = {
@@ -374,7 +388,7 @@ local driver = Driver("stoeckie-lifx-local", {
       [ctemp.commands.setColorTemperature.NAME] = handle_ctemp,
     },
     [capabilities.refresh.ID] = {
-      [capabilities.refresh.commands.refresh.NAME] = handle_refresh,
+      [capabilities.refresh.commands.refresh.NAME] = refresh_and_scan,
     },
   },
   _lifx = { poll = function(driver, dev) return read(driver, dev) end }, -- for tests

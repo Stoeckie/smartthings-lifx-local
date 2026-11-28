@@ -36,3 +36,6 @@ Hub and bulbs must be in the same subnet (discovery uses broadcast / a /24 sweep
 Forum: https://community.smartthings.com/t/311970
 
 MIT licence.
+
+## Scan without the app (2026-11-28a)
+A **refresh** of any device of this driver also looks for new bulbs, at most once in 5 minutes: the same search as *Add device > Scan nearby*. That way a routine or the SmartThings API can add a new device without opening the app. The first device still needs *Scan nearby* once.
