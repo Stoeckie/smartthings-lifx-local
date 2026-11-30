@@ -13,7 +13,7 @@ local cosock = require "cosock"
 local lifx = require "lifx"
 local emitq = require "emitq"  -- only changed values go to the hub (see emitq.lua)
 
-local BUILD = "2026-11-28a"
+local BUILD = "2026-12-01a"
 local CONN_GRACE = 300
 local function conn_grace(dev)
   -- setting "Offline after (minutes)": a router or network update at night takes a few minutes
@@ -53,6 +53,9 @@ local WHITE = { [10] = true, [11] = true, [18] = true, [50] = true, [51] = true,
                 [66] = true, [81] = true, [82] = true, [87] = true, [88] = true, [96] = true }
 local NAMES = { [1] = "LIFX Original 1000", [3] = "LIFX Color 650", [22] = "LIFX Color 1000",
                 [27] = "LIFX A19", [43] = "LIFX A19", [49] = "LIFX Mini Color", [91] = "LIFX Color", [92] = "LIFX Color" }
+
+-- fade time when the setting was never filled in: 1 s, like the LIFX app and cloud do (0 = instant)
+local DEFAULT_TRANSITION_MS = 1000
 
 local function pref(dev, k, default)
   local p = dev.preferences or {}
@@ -176,7 +179,7 @@ local function send(driver, dev, msg_type, payload, expect)
   local mac = mac_of(dev)
   if not address(dev) then rescan(driver, true) end
   if not address(dev) then mark_fail(driver, dev, "no address"); return false end
-  local dur = math.min(pref(dev, "transitionMs", 0), 3000) / 1000
+  local dur = math.min(pref(dev, "transitionMs", DEFAULT_TRANSITION_MS), 3000) / 1000
   local acked, done = false, false
   local t0, busy0 = cosock.socket.gettime(), lifx.in_flight()
   for try = 1, #RETRY_WAITS + 1 do
@@ -223,7 +226,7 @@ local function set_color(driver, dev, st, power_on)
     log.info("[lifx] " .. dev.label .. ": already in that state, nothing sent")
     return true
   end
-  local dur = pref(dev, "transitionMs", 0)
+  local dur = pref(dev, "transitionMs", DEFAULT_TRANSITION_MS)
   local ok = send(driver, dev, lifx.T.LightSetColor, lifx.set_color(st, dur), function(r)
     return near(r.bri, st.bri) and (st.sat == 0 or near(r.hue, st.hue)) and math.abs(r.sat - st.sat) <= 700
   end)
@@ -236,11 +239,11 @@ end
 -- command handlers -------------------------------------------------------------------------
 
 local function handle_on(driver, dev)
-  send(driver, dev, lifx.T.LightSetPower, lifx.set_power(true, pref(dev, "transitionMs", 0)), function(r) return r.power > 0 end)
+  send(driver, dev, lifx.T.LightSetPower, lifx.set_power(true, pref(dev, "transitionMs", DEFAULT_TRANSITION_MS)), function(r) return r.power > 0 end)
 end
 
 local function handle_off(driver, dev)
-  send(driver, dev, lifx.T.LightSetPower, lifx.set_power(false, pref(dev, "transitionMs", 0)), function(r) return r.power == 0 end)
+  send(driver, dev, lifx.T.LightSetPower, lifx.set_power(false, pref(dev, "transitionMs", DEFAULT_TRANSITION_MS)), function(r) return r.power == 0 end)
 end
 
 local function handle_level(driver, dev, cmd)

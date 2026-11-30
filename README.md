@@ -16,7 +16,7 @@ The LIFX cloud integration depends on each bulb keeping its cloud connection. Ol
 ## Settings (per bulb)
 | Setting | Default | |
 |---|---|---|
-| Transition (ms) | 0 | fade time for on/off/level/color |
+| Transition (ms) | 1000 | fade time for on/off/level/color; 0 = instant |
 | Poll interval (s) | 30 | 10–600 |
 | Bulb IP | auto | only set a fixed IP when discovery fails |
 
@@ -39,3 +39,7 @@ MIT licence.
 
 ## Scan without the app (2026-11-28a)
 A **refresh** of any device of this driver also looks for new bulbs, at most once in 5 minutes: the same search as *Add device > Scan nearby*. That way a routine or the SmartThings API can add a new device without opening the app. The first device still needs *Scan nearby* once.
+
+## Soft on and off (2026-12-01a)
+
+Transition (ms) now defaults to 1000: bulbs fade on, off and to a new level or color in one second, as the LIFX app does. Set it to 0 for instant switching. The state is read back after the fade, so it shows about a second later.

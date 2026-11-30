@@ -33,7 +33,7 @@ os.time = (function(orig) return function(t) if t then return orig(t) end return
 DEVICES = {}
 DRIVER_OBJ = { environment_info = { hub_ipv4 = "192.168.2.8" }, get_devices = function() return DEVICES end }
 function NEW()
-  local d = { id = "lamp", label = "Lamp", device_network_id = "lifx-D073D5011A7B", preferences = {},
+  local d = { id = "lamp", label = "Lamp", device_network_id = "lifx-D073D5011A7B", preferences = { transitionMs = 0 },
               fields = { ip = "192.168.2.53" }, events = {}, health = "online" }
   function d:get_field(k) local v = self.fields[k]; if v == nil then return end; return v end -- like the hub: no value at all
   function d:set_field(k, v) self.fields[k] = v end
@@ -63,10 +63,11 @@ lifx.request = function(ip, mac, t, payload, expect)
   end
   if BULB.lost > 0 then BULB.lost = BULB.lost - 1; CLOCK = CLOCK + 2.4; return nil, "timeout" end
   if t == T.LightSetColor then
-    local _, h, s, b, k = string.unpack("<BI2I2I2I2", payload)
+    local _, h, s, b, k, ms = string.unpack("<BI2I2I2I2I4", payload)
+    BULB.fade = ms
     BULB.hue, BULB.sat, BULB.bri, BULB.kelvin = h, s, b, k
   elseif t == T.LightSetPower then
-    BULB.power = string.unpack("<I2", payload)
+    BULB.power, BULB.fade = string.unpack("<I2I4", payload)
   end
   if BULB.noack > 0 then BULB.noack = BULB.noack - 1; CLOCK = CLOCK + 2.4; return nil, "timeout" end
   return { payload = "" }
@@ -202,3 +203,19 @@ def test_a_stuck_count_never_blocks_a_lamp():
     waited = lua.eval('(function() local w; local co = coroutine.create(function() w = lifx.acquire() end); '
                       'while coroutine.status(co) ~= "dead" do assert(coroutine.resume(co)); CLOCK = CLOCK + 0.05 end; return w end)()')
     assert 4.9 <= waited <= 5.1
+
+
+def test_fade_of_one_second_when_the_setting_was_never_filled_in():
+    # 1-12-2026: the bulbs switched abruptly since the move from the LIFX cloud to this driver (default was 0)
+    lua, g = setup()
+    lua.execute('DEV.preferences = {}')
+    secs = g.LEVEL(100)
+    assert lua.eval('BULB.fade') == 1000 and 1 < secs < 2 and g.WARNINGS() == 0
+    g.OFF()
+    assert lua.eval('BULB.fade') == 1000 and lua.eval('BULB.power') == 0
+
+
+def test_fade_can_be_switched_off():
+    lua, g = setup()                                        # setting 0
+    g.LEVEL(100)
+    assert lua.eval('BULB.fade') == 0
